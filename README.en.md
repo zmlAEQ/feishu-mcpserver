@@ -128,8 +128,8 @@ The project uses a layered architecture design to ensure separation of concerns 
 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/feishu-mcp-server.git
-cd feishu-mcp-server
+git clone https://github.com/zmlAEQ/feishu-mcpserver.git
+cd feishu-mcpserver
 ```
 
 2. Install dependencies
@@ -181,6 +181,35 @@ NODE_ENV=cli node dist/index.js
 # Method 2: Using command line arguments
 node dist/index.js --stdio
 ```
+
+### Dify / MCP Integration (HTTP)
+
+This project can be used as a remote MCP server for tools-based RAG workflows (for example with [Dify](https://dify.ai/)):
+
+1. Start the HTTP server:
+
+```bash
+pnpm build
+FEISHU_APP_ID=your_app_id FEISHU_APP_SECRET=your_app_secret PORT=8000 node dist/index.js
+```
+
+2. In your MCP-enabled client (such as Dify), configure a new **HTTP MCP service**:
+
+- Server endpoint URL: `http://host.docker.internal:8000/sse` (when Dify runs in Docker)
+- Or: `http://localhost:8000/sse` (when the client runs on the same host)
+
+3. Commonly used tools for RAG:
+
+- `search_bitable_records`  
+  Search a specific Bitable by fuzzy matching over **document title / summary / project name**, and return matched rows with links and metadata.
+- `add_bitable_record`  
+  Append a new row into a Bitable (used for “auto archiving” search results or summaries).
+- `get_feishu_document_unified`  
+  Unified document reader that supports `docx/wiki/doc` (real content) and `pdf`/other types (placeholder with link, ready for Drive integration).
+
+These tools can be combined into a workflow:
+
+> user query → extract focus → `search_bitable_records` → iterate `get_feishu_document_unified` → merge contents → LLM generate report / spec / summary.
 
 ## Configuration
 

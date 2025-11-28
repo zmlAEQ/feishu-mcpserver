@@ -7,6 +7,7 @@ import type { ApiClientConfig } from '@/client/types.js';
 import { BotService } from './bots/bot-service.js';
 import { ChatService } from './chats/chat-service.js';
 import { DocumentService } from './documents/document-service.js';
+import { UnifiedDocumentService } from './documents/unified-document-service.js';
 import { SheetService } from './sheets/sheet-service.js';
 
 // Re-export all errors
@@ -31,6 +32,7 @@ export * from './sheets/sheet-service.js';
  */
 export class FeiShuServices {
   readonly documents: DocumentService;
+  readonly unifiedDocuments: UnifiedDocumentService;
   readonly bots: BotService;
   readonly chats: ChatService;
   readonly sheets: SheetService;
@@ -42,6 +44,7 @@ export class FeiShuServices {
    */
   constructor(config: ApiClientConfig) {
     this.documents = new DocumentService(config);
+    this.unifiedDocuments = new UnifiedDocumentService(config);
     this.bots = new BotService(config);
     this.chats = new ChatService(config);
     this.sheets = new SheetService(config);

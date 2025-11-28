@@ -1,10 +1,12 @@
 import {
+  TOOL_ADD_SHEET_RECORD,
   TOOL_GET_SHEET_META,
   TOOL_GET_SHEET_RECORD,
   TOOL_GET_SHEET_RECORDS,
   TOOL_GET_SHEET_TABLES,
   TOOL_GET_SHEET_VIEW,
   TOOL_GET_SHEET_VIEWS,
+  TOOL_SEARCH_SHEET_RECORDS,
 } from '@/consts/index.js';
 /**
  * Sheet Tools
@@ -341,6 +343,191 @@ export function registerSheetTools(params: ToolRegistryParams): void {
           error instanceof FeiShuApiError
             ? `FeiShu API Error: ${error.message}`
             : `Error retrieving record: ${error}`;
+
+        logger.error(errorMessage);
+
+        return {
+          content: [{ type: 'text' as const, text: errorMessage }],
+        };
+      }
+    },
+  );
+
+  // Add a new record
+  server.tool(
+    TOOL_ADD_SHEET_RECORD,
+    'Add a new record to a FeiShu Bitable (Sheet)',
+    {
+      appToken: z
+        .string()
+        .describe(
+          'The base ID of the FeiShu Bitable, typically found in a URL like feishu.cn/base/<appToken>',
+        ),
+      tableId: z
+        .string()
+        .describe('The ID of the table where the record will be inserted'),
+      fields: z
+        .record(z.unknown())
+        .describe(
+          'Key-value pairs for the record fields (keys must match column names or field IDs)',
+        ),
+    },
+    async ({ appToken, tableId, fields }) => {
+      try {
+        logger.info(`Adding record to table ${tableId} in Bitable ${appToken}`);
+        const record = await services.sheets.addRecord(
+          appToken,
+          tableId,
+          fields,
+        );
+
+        return {
+          content: [
+            { type: 'text' as const, text: JSON.stringify(record, null, 2) },
+          ],
+        };
+      } catch (error) {
+        const errorMessage =
+          error instanceof FeiShuApiError
+            ? `FeiShu API Error: ${error.message}`
+            : `Error adding record: ${error}`;
+
+        logger.error(errorMessage);
+
+        return {
+          content: [{ type: 'text' as const, text: errorMessage }],
+        };
+      }
+    },
+  );
+
+  // Search records by query across specific columns
+  server.tool(
+    TOOL_SEARCH_SHEET_RECORDS,
+    'Search Bitable records by query in "智能摘要" and "文档标题" columns and return matched document entries',
+    {
+      appToken: z
+        .string()
+        .describe(
+          'The base ID of the FeiShu Bitable, typically found in a URL like feishu.cn/base/<appToken>',
+        ),
+      tableId: z.string().describe('The ID of the table to search within'),
+      query: z
+        .string()
+        .describe('Keyword to fuzzy-match against 智能摘要 and 文档标题'),
+      viewId: z
+        .string()
+        .optional()
+        .describe('Optional view ID to scope the search'),
+      pageSize: z
+        .number()
+        .optional()
+        .describe(
+          'Number of records to return per page (default: 20, max: 100)',
+        ),
+    },
+    async ({ appToken, tableId, query, viewId, pageSize }) => {
+      try {
+        logger.info(
+          `Searching records in table ${tableId} (Bitable ${appToken}) for query "${query}"`,
+        );
+        const recordsList = await services.sheets.searchRecords(
+          appToken,
+          tableId,
+          query,
+          { viewId, pageSize },
+        );
+
+        const items = recordsList.records.map((record) => {
+          const fields = record.fields ?? {};
+
+          const titleKey = '文档标题';
+          const projectNameKey = '项目名称';
+          const docTypeKey = '文档类型';
+          const summaryKey = '智能摘要';
+          const linkKey = '文档链接';
+
+          const titleField = fields[titleKey];
+          const projectNameField = fields[projectNameKey];
+          const docTypeField = fields[docTypeKey];
+          const summaryField = fields[summaryKey];
+          const linkField = fields[linkKey];
+
+          let link: string | undefined;
+
+          if (typeof linkField === 'string') {
+            link = linkField;
+          } else if (Array.isArray(linkField)) {
+            const firstLink = linkField
+              .map((item) => {
+                if (typeof item === 'string') return item;
+                if (item && typeof item === 'object' && 'link' in item) {
+                  return (item as { link?: string }).link;
+                }
+                return null;
+              })
+              .find((val) => typeof val === 'string');
+            if (firstLink) {
+              link = firstLink;
+            }
+          } else if (
+            linkField &&
+            typeof linkField === 'object' &&
+            'link' in linkField
+          ) {
+            const maybeLink = (linkField as { link?: string }).link;
+            if (maybeLink) {
+              link = maybeLink;
+            }
+          }
+
+          const title = typeof titleField === 'string' ? titleField : undefined;
+          const projectName =
+            typeof projectNameField === 'string' ? projectNameField : undefined;
+          const docType =
+            typeof docTypeField === 'string'
+              ? docTypeField.toLowerCase()
+              : undefined;
+          const summary =
+            typeof summaryField === 'string' ? summaryField : undefined;
+
+          return {
+            recordId: record.id,
+            title,
+            projectName,
+            docType,
+            link,
+            summary,
+            fields,
+          };
+        });
+
+        const links = items
+          .map((item) => item.link)
+          .filter((link): link is string => Boolean(link));
+
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(
+                {
+                  query,
+                  matchedCount: recordsList.records.length,
+                  documentLinks: links,
+                  items,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        const errorMessage =
+          error instanceof FeiShuApiError
+            ? `FeiShu API Error: ${error.message}`
+            : `Error searching records: ${error}`;
 
         logger.error(errorMessage);
 

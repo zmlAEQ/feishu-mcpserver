@@ -145,4 +145,24 @@ export class SheetClient extends ApiClient {
       params,
     );
   };
+
+  /**
+   * Create a new record in a table
+   *
+   * @param appToken - The ID of the Bitable
+   * @param tableId - The ID of the table
+   * @param fields - Field values keyed by field name or field ID
+   * @returns Created record response
+   */
+  addRecord = (
+    appToken: string,
+    tableId: string,
+    fields: Record<string, unknown>,
+  ): Promise<ApiResponse<{ record: BitableRecordData }>> =>
+    this.post<{ record: BitableRecordData }>(
+      `/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/records`,
+      {
+        fields,
+      },
+    );
 }

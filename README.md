@@ -128,8 +128,8 @@
 1. 克隆仓库
 
 ```bash
-git clone https://github.com/yourusername/feishu-mcp-server.git
-cd feishu-mcp-server
+git clone https://github.com/zmlAEQ/feishu-mcpserver.git
+cd feishu-mcpserver
 ```
 
 2. 安装依赖
@@ -181,6 +181,35 @@ NODE_ENV=cli node dist/index.js
 # 方法2：使用命令行参数
 node dist/index.js --stdio
 ```
+
+### Dify / MCP 集成（HTTP 模式）
+
+本项目可以作为远程 MCP Server 接入支持 MCP 的应用（例如 [Dify](https://dify.ai/)），用于构建“只查多维表 + 读飞书文档”的高精度 RAG 工作流。
+
+1. 启动 HTTP 服务：
+
+```bash
+pnpm build
+FEISHU_APP_ID=your_app_id FEISHU_APP_SECRET=your_app_secret PORT=8000 node dist/index.js
+```
+
+2. 在 Dify 中新增 **MCP 服务（HTTP）**：
+
+- 服务器端点 URL（Dify 跑在 Docker 时）：`http://host.docker.internal:8000/sse`
+- 本机直连：`http://localhost:8000/sse`
+
+3. RAG 相关常用工具：
+
+- `search_bitable_records`  
+  仅在指定多维表内，根据 **文档标题 / 智能摘要 / 项目名称** 做模糊搜索，返回匹配行的链接和元信息。
+- `add_bitable_record`  
+  向多维表新增一行记录，可用于“自动归档”模型输出。
+- `get_feishu_document_unified`  
+  统一的文档读取工具：`docx/wiki/doc` 返回真实正文内容，`pdf`/其他类型先返回带链接的占位文本（后续可接入 Drive 正文解析）。
+
+一个典型的工作流可以是：
+
+> 用户问题 → LLM 提炼 Focus → `search_bitable_records` → 迭代调用 `get_feishu_document_unified` 拉回多篇文档 → 合并内容 → LLM 按模板生成规格书 / 分析报告 / 总结等。
 
 ## 配置说明
 

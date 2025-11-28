@@ -1,4 +1,8 @@
-import { TOOL_GET_DOCUMENT, TOOL_GET_DOCUMENT_RAW } from '@/consts/index.js';
+import {
+  TOOL_GET_DOCUMENT,
+  TOOL_GET_DOCUMENT_RAW,
+  TOOL_GET_DOCUMENT_UNIFIED,
+} from '@/consts/index.js';
 import { FeiShuApiError } from '@/services/error.js';
 /**
  * Document Tools
@@ -82,6 +86,117 @@ export function registerDocumentTools(params: ToolRegistryParams): void {
             : `Error retrieving document info: ${error}`;
 
         logger.error(errorMessage);
+
+        return {
+          content: [{ type: 'text' as const, text: errorMessage }],
+        };
+      }
+    },
+  );
+
+  // Get unified document content (supports multiple document types)
+  server.tool(
+    TOOL_GET_DOCUMENT_UNIFIED,
+    'Retrieve content from various types of FeiShu documents (docx/wiki/doc/pdf/other) in a unified format',
+    {
+      docType: z
+        .union([z.string(), z.record(z.unknown())])
+        .describe(
+          'Document type, or a full record object that contains docType/url/title fields (e.g. item from Bitable search)',
+        ),
+      token: z
+        .string()
+        .optional()
+        .describe(
+          'Optional document token or ID. For docx/wiki/doc types, either token or url (from which token can be parsed) should be provided.',
+        ),
+      url: z
+        .string()
+        .optional()
+        .describe(
+          'Original document URL. Used for token extraction (if needed) and for user reference.',
+        ),
+      title: z
+        .string()
+        .optional()
+        .describe('Optional document title used in metadata.'),
+    },
+    async ({ docType, token, url, title }) => {
+      try {
+        // docType may be a simple string ("wiki") or an object (the full item).
+        // We normalize it here so that Dify can pass the whole item directly.
+        let resolvedType: string | undefined;
+        let resolvedToken = token;
+        let resolvedUrl = url;
+        let resolvedTitle = title;
+
+        const normalizeFromObject = (obj: Record<string, unknown>) => {
+          if (typeof obj.docType === 'string') {
+            resolvedType = obj.docType;
+          }
+
+          if (!resolvedToken && typeof obj.token === 'string') {
+            resolvedToken = obj.token;
+          }
+
+          if (!resolvedUrl) {
+            if (typeof obj.url === 'string') {
+              resolvedUrl = obj.url;
+            } else if (typeof obj.link === 'string') {
+              resolvedUrl = obj.link;
+            }
+          }
+
+          if (!resolvedTitle && typeof obj.title === 'string') {
+            resolvedTitle = obj.title;
+          }
+        };
+
+        if (docType && typeof docType === 'object') {
+          normalizeFromObject(docType as Record<string, unknown>);
+        } else if (typeof docType === 'string') {
+          const trimmed = docType.trim();
+
+          // Some clients (including Dify) may serialize the whole item as JSON string.
+          // Try to parse it and extract docType/url/title/token if possible.
+          if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+            try {
+              const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+              normalizeFromObject(parsed);
+            } catch {
+              resolvedType = docType;
+            }
+          } else {
+            resolvedType = docType;
+          }
+        }
+
+        logger.info(
+          `Reading unified FeiShu document. Type: ${resolvedType ?? String(docType)}, token: ${resolvedToken ?? 'N/A'}`,
+        );
+
+        const document = await services.unifiedDocuments.getContent({
+          type: resolvedType ?? String(docType),
+          token: resolvedToken,
+          url: resolvedUrl,
+          title: resolvedTitle,
+        });
+
+        return {
+          content: [{ type: 'text' as const, text: document.content }],
+        };
+      } catch (error) {
+        let errorMessage: string;
+
+        if (error instanceof FeiShuApiError) {
+          logger.error(
+            `FeiShu API Error (${error.code || 'unknown'}) in unified document tool: ${error.message}`,
+          );
+          errorMessage = `FeiShu API Error: ${error.message}`;
+        } else {
+          logger.error('Failed to fetch unified document content:', error);
+          errorMessage = `Error fetching unified document content: ${error instanceof Error ? error.message : String(error)}`;
+        }
 
         return {
           content: [{ type: 'text' as const, text: errorMessage }],

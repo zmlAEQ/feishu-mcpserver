@@ -251,4 +251,61 @@ export class SheetService {
       throw new FeiShuApiError('Failed to get record');
     }
   }
+
+  /**
+   * Add a new record to a table
+   *
+   * @param appToken - The ID of the Bitable
+   * @param tableId - The ID of the table
+   * @param fields - Field values keyed by field name or field ID
+   * @returns Created record information in a standardized format
+   * @throws FeiShuApiError if the request fails or returns empty data
+   */
+  async addRecord(
+    appToken: string,
+    tableId: string,
+    fields: Record<string, unknown>,
+  ): Promise<RecordInfoBO> {
+    try {
+      const response = await this.client.addRecord(appToken, tableId, fields);
+
+      if (response.code !== 0 || !response.data || !response.data.record) {
+        throw new FeiShuApiError(
+          `Failed to add record: ${response.msg || 'Unknown error'}`,
+          response.code,
+        );
+      }
+
+      return this.mapper.toRecordInfoBO(response.data.record);
+    } catch (error) {
+      if (error instanceof FeiShuApiError) {
+        throw error;
+      }
+
+      throw new FeiShuApiError('Failed to add record');
+    }
+  }
+
+  /**
+   * Search records by query text across summary/title fields.
+   *
+   * Uses Bitable filter (FQL) to perform fuzzy match on
+   * "智能摘要" and "文档标题" columns and returns matching records.
+   */
+  async searchRecords(
+    appToken: string,
+    tableId: string,
+    query: string,
+    options: { viewId?: string; pageSize?: number } = {},
+  ): Promise<RecordListBO> {
+    const sanitizedQuery = query.replace(/"/g, '\\"');
+    // FQL: case-insensitive fuzzy search across summary/title/project name
+    const filter = `OR(FIND(LOWER("${sanitizedQuery}"), LOWER(CurrentValue.[智能摘要]))>0, FIND(LOWER("${sanitizedQuery}"), LOWER(CurrentValue.[文档标题]))>0, FIND(LOWER("${sanitizedQuery}"), LOWER(CurrentValue.[项目名称]))>0)`;
+
+    return this.getRecordsList(appToken, tableId, {
+      viewId: options.viewId,
+      pageSize: options.pageSize,
+      filter,
+    });
+  }
 }
