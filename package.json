@@ -7,7 +7,8 @@
     "format": "biome format --write",
     "build": "tsup",
     "start": "nodemon",
-    "inspect": "pnpx @modelcontextprotocol/inspector"
+    "inspect": "pnpx @modelcontextprotocol/inspector",
+    "auto-index": "tsx src/scripts/auto-index.ts"
   },
   "packageManager": "pnpm@9.12.3",
   "engines": {
@@ -23,10 +24,7 @@
   "bin": {
     "feishu-mcp-server": "dist/index.js"
   },
-  "keywords": [
-    "feishu",
-    "mcp"
-  ],
+  "keywords": ["feishu", "mcp"],
   "author": "yang.leijun@gmail.com",
   "license": "MIT",
   "private": true,
@@ -56,10 +54,7 @@
     "zx": "8.4.1"
   },
   "lint-staged": {
-    "*.{js,ts,json,md}": [
-      "biome format --write",
-      "biome check --apply"
-    ]
+    "*.{js,ts,json,md}": ["biome format --write", "biome check --apply"]
   },
   "simple-git-hooks": {
     "pre-commit": "npx lint-staged",
